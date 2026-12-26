@@ -1,4 +1,5 @@
-// Turns raw hand landmarks into "loaded" and "throw" events.
+// Turns raw hand landmarks into throws. Showing an open hand throws, and so does
+// closing and opening it, or pushing an open hand at the camera.
 // Pure logic: no DOM, no camera, and time is passed in, so it can be tested.
 
 const WRIST = 0;
@@ -9,10 +10,11 @@ const PINKY_BASE = 17;
 const FINGERS = [[6, 8], [10, 12], [14, 16], [18, 20]];
 
 export const TUNING = {
-  loadMs: 250, // how long an open palm is held before it can throw
+  openMs: 80, // how long a hand must be open to count, to ignore flicker
+  closedMs: 80, // how long it must be closed before opening throws again
   fullLoadMs: 1200, // how long until the splat reaches its biggest size
   pushWindowMs: 600, // a push has to happen within this time
-  pushGrowth: 1.17, // how much bigger the hand must get; lower is easier
+  pushGrowth: 1.12, // how much bigger the hand must get; lower is easier
   reloadMs: 450, // pause after a throw
   graceMs: 400, // tolerate lost tracking this long (fast hands blur)
   maxJump: 0.3, // furthest a hand can move between frames, in frame widths
@@ -71,9 +73,7 @@ export class ThrowDetector {
       y: track.y,
       size: track.size,
       points: track.points,
-      open: track.openSince !== null,
       load: this.#load(track, now),
-      ready: this.#ready(track, now),
     }));
     return { hands, throws };
   }
@@ -101,9 +101,10 @@ export class ThrowDetector {
       const track = {
         id: this.#nextId++,
         size: reading.size,
+        armed: true, // opening the hand will throw
         openSince: null,
-        openAt: -Infinity,
-        reloadAt: -Infinity,
+        closedSince: null,
+        reloadAt: now,
         history: [],
         seenAt: now,
       };
@@ -113,18 +114,9 @@ export class ThrowDetector {
     return matched;
   }
 
+  /** Paint gathered since the last throw, 0 to 1. */
   #load(track, now) {
-    if (track.openSince === null || now < track.reloadAt) return 0;
-    const since = Math.max(track.openSince, track.reloadAt);
-    return Math.min(1, (now - since) / this.tuning.fullLoadMs);
-  }
-
-  #ready(track, now) {
-    return (
-      track.openSince !== null &&
-      now >= track.reloadAt &&
-      now - track.openSince >= this.tuning.loadMs
-    );
+    return Math.min(1, Math.max(0, now - track.reloadAt) / this.tuning.fullLoadMs);
   }
 
   #advance(track, reading, now) {
@@ -137,24 +129,27 @@ export class ThrowDetector {
     track.size += (reading.size - track.size) * 0.6;
 
     if (reading.open) {
+      if (track.closedSince !== null && now - track.closedSince >= t.closedMs) track.armed = true;
+      track.closedSince = null;
       track.openSince ??= now;
-      track.openAt = now;
-    } else if (now - track.openAt > t.graceMs) {
-      track.openSince = null;
-      track.history = [];
+    } else {
+      track.closedSince ??= now;
+      if (now - track.closedSince >= t.closedMs) {
+        track.openSince = null;
+        track.history = [];
+      }
       return null;
     }
 
     // The tail end of one push must not count as the start of the next.
     if (now < track.reloadAt) return null;
-
     track.history.push({ at: now, size: track.size });
     track.history = track.history.filter((h) => now - h.at <= t.pushWindowMs);
+    if (now - track.openSince < t.openMs) return null;
 
-    if (!reading.open || !this.#ready(track, now)) return null;
     const smallest = Math.min(...track.history.map((h) => h.size));
-    const growth = track.size / smallest;
-    if (growth < t.pushGrowth) return null;
+    const pushed = track.size / smallest >= t.pushGrowth;
+    if (!track.armed && !pushed) return null;
 
     const thrown = {
       id: track.id,
@@ -162,6 +157,7 @@ export class ThrowDetector {
       y: track.y,
       power: 0.45 + 0.55 * this.#load(track, now),
     };
+    track.armed = false;
     track.reloadAt = now + t.reloadMs;
     track.history = [];
     return thrown;

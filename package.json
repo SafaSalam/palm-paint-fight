@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Throw paint at your screen by pushing your palm toward the webcam.",
+  "description": "Throw paint at your screen by showing your palm to the webcam.",
   "scripts": {
     "start": "node server.js",
     "test": "node --test"

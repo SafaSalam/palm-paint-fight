@@ -20,58 +20,67 @@ const hold = (n, size, extra) => Array.from({ length: n }, () => [hand(size, ext
 const push = (n, from, to, extra) =>
   Array.from({ length: n }, (_, i) => [hand(from + ((to - from) * (i + 1)) / n, extra)]);
 
-test('holding a palm up loads paint but does not throw', () => {
-  const { throws, hands } = play(new ThrowDetector(), hold(60, 0.2));
-  assert.equal(throws.length, 0);
-  assert.equal(hands[0].ready, true);
-  assert.equal(hands[0].load, 1);
-});
+const closed = { open: false };
 
-test('pushing a loaded palm throws exactly once', () => {
-  const { throws } = play(new ThrowDetector(), [...hold(20, 0.2), ...push(6, 0.2, 0.3), ...hold(30, 0.3)]);
+test('showing an open palm throws once, however long it is held', () => {
+  const { throws } = play(new ThrowDetector(), hold(90, 0.2));
   assert.equal(throws.length, 1);
 });
 
-test('pulling back and pushing again throws again', () => {
-  const round = [...hold(20, 0.2), ...push(6, 0.2, 0.3), ...push(8, 0.3, 0.2)];
-  const { throws } = play(new ThrowDetector(), [...round, ...round]);
+test('closing and opening the hand throws again each time', () => {
+  const round = [...hold(12, 0.2, closed), ...hold(12, 0.2)];
+  const { throws } = play(new ThrowDetector(), [...hold(12, 0.2), ...round, ...round, ...round]);
+  assert.equal(throws.length, 4);
+});
+
+test('it works on a slow computer', () => {
+  const detector = new ThrowDetector();
+  let count = 0;
+  [true, true, true, false, false, true, true, true, false, false, true, true].forEach((open, i) => {
+    count += detector.update([hand(0.2, { open })], i * 200).throws.length;
+  });
+  assert.equal(count, 3);
+});
+
+test('pushing an open palm throws exactly once more', () => {
+  const { throws } = play(new ThrowDetector(), [...hold(30, 0.2), ...push(6, 0.2, 0.3), ...hold(30, 0.3)]);
   assert.equal(throws.length, 2);
 });
 
-test('a slow drift toward the camera does not throw', () => {
-  const { throws } = play(new ThrowDetector(), [...hold(20, 0.2), ...push(120, 0.2, 0.3)]);
-  assert.equal(throws.length, 0);
+test('a slow drift toward the camera does not count as a push', () => {
+  const { throws } = play(new ThrowDetector(), [...hold(30, 0.2), ...push(150, 0.2, 0.3)]);
+  assert.equal(throws.length, 1);
 });
 
 test('a fist never throws', () => {
-  const closed = { open: false };
-  const { throws } = play(new ThrowDetector(), [...hold(20, 0.2, closed), ...push(6, 0.2, 0.35, closed)]);
+  const { throws } = play(new ThrowDetector(), [...hold(30, 0.2, closed), ...push(6, 0.2, 0.35, closed)]);
   assert.equal(throws.length, 0);
 });
 
-test('small size jitter does not throw', () => {
-  const frames = Array.from({ length: 90 }, (_, i) => [hand(i % 2 ? 0.205 : 0.195)]);
-  assert.equal(play(new ThrowDetector(), frames).throws.length, 0);
-});
-
-test('a few lost frames during a push still throw', () => {
-  const frames = [...hold(20, 0.2), ...push(6, 0.2, 0.32)];
-  frames[21] = [];
-  frames[22] = [];
+test('jitter in size or a flickering finger does not throw again', () => {
+  const frames = Array.from({ length: 120 }, (_, i) => [hand(i % 2 ? 0.205 : 0.195, { open: i % 15 !== 14 })]);
   assert.equal(play(new ThrowDetector(), frames).throws.length, 1);
 });
 
-test('a longer hold makes a bigger splat', () => {
-  const quick = play(new ThrowDetector(), [...hold(10, 0.2), ...push(6, 0.2, 0.3)]).throws[0];
-  const full = play(new ThrowDetector(), [...hold(50, 0.2), ...push(6, 0.2, 0.3)]).throws[0];
-  assert.ok(full.power > quick.power);
+test('losing the hand for a moment does not throw again', () => {
+  const frames = hold(60, 0.2);
+  for (let i = 30; i < 38; i++) frames[i] = [];
+  assert.equal(play(new ThrowDetector(), frames).throws.length, 1);
 });
 
-test('two hands are tracked apart, whatever order they arrive in', () => {
-  const left = (size) => hand(size, { x: 0.25 });
-  const right = (size) => hand(size, { x: 0.75 });
-  const frames = Array.from({ length: 20 }, (_, i) => (i % 2 ? [left(0.2), right(0.2)] : [right(0.2), left(0.2)]));
-  for (let i = 1; i <= 6; i++) frames.push([left(0.2), right(0.2 + i * 0.018)]);
+test('waiting longer makes a bigger splat', () => {
+  const after = (wait) =>
+    play(new ThrowDetector(), [...hold(12, 0.2), ...hold(wait, 0.2, closed), ...hold(12, 0.2)]).throws[1];
+  assert.ok(after(60).power > after(16).power);
+});
+
+test('two hands throw apart, whatever order they arrive in', () => {
+  const left = (open) => hand(0.2, { x: 0.25, open });
+  const right = (open) => hand(0.2, { x: 0.75, open });
+  const frames = Array.from({ length: 40 }, (_, i) => {
+    const pair = [left(false), right(i > 20)];
+    return i % 2 ? pair : pair.reverse();
+  });
   const { throws, hands } = play(new ThrowDetector(), frames);
   assert.equal(hands.length, 2);
   assert.equal(throws.length, 1);

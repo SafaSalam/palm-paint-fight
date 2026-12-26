@@ -26,6 +26,7 @@ export function toFrame(view, { x, y }) {
 /** Try each view in turn until one finds a hand, then stay with it. */
 export class ViewPicker {
   #index = 0;
+  #hadHand = false;
 
   get current() {
     return VIEWS[this.#index];
@@ -34,9 +35,12 @@ export class ViewPicker {
   /** @param sizes palm sizes just found, in full-frame widths */
   update(sizes) {
     if (sizes.length === 0) {
-      this.#index = (this.#index + 1) % VIEWS.length;
+      // A hand that was just lost is most likely still in the full frame.
+      this.#index = this.#hadHand ? 0 : (this.#index + 1) % VIEWS.length;
+      this.#hadHand = false;
       return;
     }
+    this.#hadHand = true;
     // The full frame sees both players, so return to it once it will do.
     const { zoom } = this.current;
     const size = Math.max(...sizes);
