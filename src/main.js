@@ -23,7 +23,7 @@ let hands = [];
 let lastVideoTime = -1;
 let lastFrameAt = performance.now();
 let colorIndex = 0;
-let hasThrown = false;
+let throwCount = 0;
 let searchingSince = 0;
 let soundOn = true;
 const handColors = new Map();
@@ -66,7 +66,7 @@ function trackHands(now) {
     const at = toScreen(thrown.x, thrown.y);
     throwPaint(at.x, at.y, thrown.power, colorOf(thrown.id));
     handColors.set(thrown.id, nextColor());
-    hasThrown = true;
+    throwCount++;
   }
   for (const id of handColors.keys()) {
     if (!hands.some((hand) => hand.id === id)) handColors.delete(id);
@@ -87,9 +87,9 @@ function drawFingertips(hand) {
   }
 }
 
-/** Paint gathering in the palm: it grows as the throw gets stronger. */
+/** Paint gathering in the hand: it grows as the throw gets stronger. */
 function drawLoadedHand(hand, now) {
-  if (!hand.open || hand.load === 0) return;
+  if (hand.load === 0) return;
   const at = toScreen(hand.x, hand.y);
   const color = colorOf(hand.id);
   const radius = hand.size * at.scale * (0.18 + 0.4 * hand.load);
@@ -102,7 +102,6 @@ function drawLoadedHand(hand, now) {
     fx.lineTo(at.x + Math.cos(angle) * r, at.y + Math.sin(angle) * r);
   }
   fx.fillStyle = color.base;
-  fx.globalAlpha = hand.ready ? 1 : 0.55;
   fx.fill();
   fx.beginPath();
   fx.arc(at.x, at.y, radius * 0.68, Math.PI * 1.08, Math.PI * 1.42);
@@ -110,7 +109,6 @@ function drawLoadedHand(hand, now) {
   fx.lineWidth = radius * 0.14;
   fx.lineCap = 'round';
   fx.stroke();
-  fx.globalAlpha = 1;
 }
 
 function setHint(text) {
@@ -118,7 +116,7 @@ function setHint(text) {
 }
 
 function updateHint() {
-  if (mode === 'pointer') setHint(hasThrown ? '' : 'Click or tap anywhere to throw paint');
+  if (mode === 'pointer') setHint(throwCount ? '' : 'Click or tap anywhere to throw paint');
   if (mode !== 'camera') return;
 
   const stuck = hands.length === 0 && performance.now() - searchingSince > HELP_AFTER_MS;
@@ -131,10 +129,9 @@ function updateHint() {
         : 'No hand found. Show your whole hand, an arm’s length away',
     );
     details.textContent = `Hand tracking passed its self-test on the ${engine}. Camera ${width} × ${height}, brightness ${brightness}%.`;
-  } else if (hands.length === 0) setHint('Hold your palm up to the camera');
-  else if (hasThrown) setHint('');
-  else if (hands.some((hand) => hand.ready)) setHint('Now push your palm at the camera');
-  else setHint('Spread your fingers');
+  } else if (hands.length === 0) setHint('Show your palm to the camera');
+  else if (throwCount === 0) setHint('Open your hand to throw');
+  else setHint(throwCount < 4 ? 'Close your hand, then open it to throw again' : '');
 }
 
 function frame(now) {
@@ -173,7 +170,7 @@ function beginRound(next) {
   detector = new ThrowDetector();
   hands = [];
   handColors.clear();
-  hasThrown = false;
+  throwCount = 0;
   searchingSince = performance.now();
   lastVideoTime = -1;
   message.textContent = '';
@@ -262,7 +259,7 @@ soundButton.addEventListener('click', () => {
 fxCanvas.addEventListener('pointerdown', (event) => {
   if (mode === 'loading') return;
   throwPaint(event.clientX, event.clientY, 0.4 + Math.random() * 0.6, nextColor());
-  if (mode === 'pointer') hasThrown = true;
+  if (mode === 'pointer') throwCount++;
 });
 
 addEventListener('resize', resize);
