@@ -1,6 +1,7 @@
+import { Aim, lead } from './aim.js';
 import { ThrowDetector } from './gesture.js';
-import { readHands, startCamera, stopCamera, trackingDetails } from './hands.js';
-import { COLORS, Paint } from './paint.js';
+import { HandTracker, startCamera, stopCamera } from './hands.js';
+import { COLORS, FLIGHT_MS, Paint } from './paint.js';
 import { playSplat, unlockSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,19 +21,21 @@ const paint = new Paint($('paint'), {
 let mode = 'intro'; // intro, loading, camera or pointer
 let detector = new ThrowDetector();
 let hands = [];
-let lastVideoTime = -1;
+let tracking = { engine: '', brightness: 0 };
 let lastFrameAt = performance.now();
 let colorIndex = 0;
 let throwCount = 0;
 let searchingSince = 0;
 let soundOn = true;
 const handColors = new Map();
+const tracker = new HandTracker();
+const aim = new Aim();
 
 const HELP_AFTER_MS = 6000;
-const DARK = 20; // percent
+const DARK = 0.2;
 
 const nextColor = () => COLORS[colorIndex++ % COLORS.length];
-const splatRadius = (power) => Math.min(innerWidth, innerHeight) * (0.1 + 0.17 * power);
+const splatRadius = (power) => Math.min(innerWidth, innerHeight) * (0.08 + 0.1 * power);
 
 function throwPaint(x, y, power, color) {
   paint.throwAt(x, y, splatRadius(power), color, performance.now(), () => {
@@ -55,16 +58,20 @@ function colorOf(id) {
   return handColors.get(id);
 }
 
-function trackHands(now) {
-  if (video.readyState < 2 || video.currentTime === lastVideoTime) return;
-  lastVideoTime = video.currentTime;
-  const aspect = video.videoWidth / video.videoHeight;
-  const result = detector.update(readHands(video, now), now, aspect);
+function handleHands({ readings, at, engine, brightness }) {
+  if (mode !== 'camera') return;
+  tracking = { engine, brightness };
+  const result = detector.update(readings, at, video.videoWidth / video.videoHeight);
   hands = result.hands;
+  const now = performance.now();
   if (hands.length > 0) searchingSince = now;
   for (const thrown of result.throws) {
-    const at = toScreen(thrown.x, thrown.y);
-    throwPaint(at.x, at.y, thrown.power, colorOf(thrown.id));
+    // Allow for the time tracking and the flight take, so the splat lands on
+    // the hand and not where it was.
+    const target = lead(thrown, now - at + FLIGHT_MS);
+    const { x, y } = toScreen(target.x, target.y);
+    const spot = aim.place(x, y, splatRadius(thrown.power), innerWidth, innerHeight);
+    throwPaint(spot.x, spot.y, thrown.power, colorOf(thrown.id));
     handColors.set(thrown.id, nextColor());
     throwCount++;
   }
@@ -74,12 +81,12 @@ function trackHands(now) {
 }
 
 /** Dots on the fingertips, so players can see their hand was found. */
-function drawFingertips(hand) {
+function drawFingertips(hand, shift) {
   fx.fillStyle = colorOf(hand.id).base;
   fx.strokeStyle = '#fff';
   fx.lineWidth = 3;
   for (const tip of [4, 8, 12, 16, 20]) {
-    const at = toScreen(hand.points[tip].x, hand.points[tip].y);
+    const at = toScreen(hand.points[tip].x + shift.x, hand.points[tip].y + shift.y);
     fx.beginPath();
     fx.arc(at.x, at.y, Math.max(6, hand.size * at.scale * 0.09), 0, Math.PI * 2);
     fx.fill();
@@ -88,11 +95,12 @@ function drawFingertips(hand) {
 }
 
 /** Paint gathering in the hand: it grows as the throw gets stronger. */
-function drawLoadedHand(hand, now) {
-  if (hand.load === 0) return;
-  const at = toScreen(hand.x, hand.y);
+function drawLoadedHand(hand, shift, now) {
+  const load = detector.load(hand, performance.now());
+  if (load === 0) return;
+  const at = toScreen(hand.x + shift.x, hand.y + shift.y);
   const color = colorOf(hand.id);
-  const radius = hand.size * at.scale * (0.18 + 0.4 * hand.load);
+  const radius = hand.size * at.scale * (0.18 + 0.4 * load);
   const wobble = paint.reducedMotion ? 0 : 0.06;
 
   fx.beginPath();
@@ -122,13 +130,13 @@ function updateHint() {
   const stuck = hands.length === 0 && performance.now() - searchingSince > HELP_AFTER_MS;
   details.hidden = !stuck;
   if (stuck) {
-    const { engine, width, height, brightness } = trackingDetails(video);
+    const { engine, brightness } = tracking;
     setHint(
       brightness < DARK
         ? 'The picture is dark. Turn on a light and show your whole hand'
         : 'No hand found. Show your whole hand, an arm’s length away',
     );
-    details.textContent = `Hand tracking passed its self-test on the ${engine}. Camera ${width} × ${height}, brightness ${brightness}%.`;
+    details.textContent = `Hand tracking passed its self-test on the ${engine}. Camera ${video.videoWidth} × ${video.videoHeight}, brightness ${Math.round(brightness * 100)}%.`;
   } else if (hands.length === 0) setHint('Show your palm to the camera');
   else if (throwCount === 0) setHint('Open your hand to throw');
   else setHint(throwCount < 4 ? 'Close your hand, then open it to throw again' : '');
@@ -139,12 +147,15 @@ function frame(now) {
   const seconds = Math.min(0.1, (now - lastFrameAt) / 1000);
   lastFrameAt = now;
 
-  if (mode === 'camera') trackHands(performance.now());
+  if (mode === 'camera') tracker.track(video, handleHands, stopOnError);
   fx.clearRect(0, 0, innerWidth, innerHeight);
   if (mode === 'camera') {
     for (const hand of hands) {
-      drawFingertips(hand);
-      drawLoadedHand(hand, now);
+      // Tracking runs behind the video, so draw the hand where it is by now.
+      const ahead = lead(hand, performance.now() - hand.seenAt);
+      const shift = { x: ahead.x - hand.x, y: ahead.y - hand.y };
+      drawFingertips(hand, shift);
+      drawLoadedHand(hand, shift, now);
     }
   }
   paint.frame(performance.now(), seconds, fx);
@@ -166,15 +177,19 @@ function setMode(next) {
   startButton.textContent = next === 'loading' ? 'Starting camera' : 'Start camera';
 }
 
+function wipe() {
+  paint.clear();
+  aim.clear();
+}
+
 function beginRound(next) {
   detector = new ThrowDetector();
   hands = [];
   handColors.clear();
   throwCount = 0;
   searchingSince = performance.now();
-  lastVideoTime = -1;
   message.textContent = '';
-  paint.clear();
+  wipe();
   setMode(next);
 }
 
@@ -216,7 +231,13 @@ function explain(error) {
   }
 }
 
+function stopOnError(error) {
+  console.error(error);
+  endRound('Hand tracking stopped. Start the camera to try again.');
+}
+
 function endRound(text = '') {
+  tracker.stop();
   stopCamera(video);
   hands = [];
   setHint('');
@@ -233,12 +254,14 @@ startButton.addEventListener('click', async () => {
   setMode('loading');
   try {
     const stream = await startCamera(video);
+    await tracker.start();
     stream.getVideoTracks()[0].addEventListener('ended', () => {
       if (mode === 'camera') endRound('The camera was disconnected. Plug it in and start again.');
     });
     beginRound('camera');
   } catch (error) {
     console.error(error);
+    stopCamera(video);
     setMode('intro');
     message.textContent = explain(error);
   }
@@ -249,7 +272,7 @@ $('pointer').addEventListener('click', () => {
   beginRound('pointer');
 });
 
-$('wipe').addEventListener('click', () => paint.clear());
+$('wipe').addEventListener('click', wipe);
 $('quit').addEventListener('click', () => endRound());
 soundButton.addEventListener('click', () => {
   soundOn = !soundOn;

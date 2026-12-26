@@ -10,8 +10,8 @@ export const COLORS = [
 ];
 
 const TAU = Math.PI * 2;
-const FLIGHT_MS = 130;
-const SPREAD_MS = 110;
+export const FLIGHT_MS = 70;
+const SPREAD_MS = 90;
 const random = (min, max) => min + Math.random() * (max - min);
 
 function circle(path, x, y, r) {
@@ -196,12 +196,24 @@ export class Paint {
         fx.drawImage(canvas, splat.x / this.scale - size, splat.y / this.scale - size, size * 2, size * 2);
         return true;
       }
+      this.#settleDripsUnder(splat);
       this.#ctx.drawImage(canvas, splat.x - half, splat.y - half);
       this.#startDrips(splat);
       return false;
     });
 
     this.#drips = this.#drips.filter((drip) => this.#runDrip(drip, seconds, fx));
+  }
+
+  /** Finish drips a new splat covers, so old paint never runs over new. */
+  #settleDripsUnder({ x, y, radius }) {
+    this.#drips = this.#drips.filter((drip) => {
+      const beside = Math.abs(drip.x - x) > radius * 1.5;
+      const above = drip.y + drip.goal < y - radius * 1.5;
+      if (beside || above || drip.y > y + radius * 1.5) return true;
+      if (drip.length > 0) drawDrip(this.#ctx, drip);
+      return false;
+    });
   }
 
   #startDrips({ x, y, radius, color }) {

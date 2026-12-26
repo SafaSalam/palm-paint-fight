@@ -20,7 +20,7 @@ Open http://localhost:8000 and choose **Start camera**.
 
 1. Show an open palm to the camera. Dots on your fingertips show your hand was found, and the paint flies.
 2. Close your hand, then open it to throw again. Pushing an open hand at the camera works too.
-3. Wait longer between throws for a bigger splat.
+3. Wait longer between throws for a bigger splat. It lands on your hand, or right beside it if that spot was just painted.
 
 It follows two hands, so use both or bring a friend. No camera? Choose **Play with the mouse**.
 
@@ -28,7 +28,7 @@ Hand tracking runs in the browser and all its files are in this repo. Your video
 
 ## Change how it feels
 
-- `TUNING` in `src/gesture.js`: raise `closedMs` if it throws by accident, and lower `pushGrowth` to make pushing easier.
+- `TUNING` in `src/gesture.js`: raise `closeBy` if it throws by accident, and lower `pushGrowth` to make pushing easier.
 - `COLORS` in `src/paint.js`: the paint colours.
 - `splatRadius` in `src/main.js`: the splat size.
 
@@ -36,9 +36,11 @@ Hand tracking runs in the browser and all its files are in this repo. Your video
 
 | File | Job |
 | --- | --- |
-| `src/hands.js` | Camera and hand tracking |
+| `src/hands.js` | Camera, and sending frames to the worker |
+| `src/tracker-worker.js` | Finds hands in the background |
 | `src/view.js` | Brightens and zooms frames so hands are easier to find |
 | `src/gesture.js` | Decides when a hand throws |
+| `src/aim.js` | Decides where a splat lands |
 | `src/paint.js` | Splats and drips |
 | `src/sound.js` | Splat sound |
 | `src/main.js` | Connects it all to the page |
