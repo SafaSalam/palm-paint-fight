@@ -1,5 +1,5 @@
 import { ThrowDetector } from './gesture.js';
-import { readHands, startCamera, stopCamera, switchToCpu } from './hands.js';
+import { readHands, startCamera, stopCamera, trackingDetails } from './hands.js';
 import { COLORS, Paint } from './paint.js';
 import { playSplat, unlockSound } from './sound.js';
 
@@ -8,6 +8,7 @@ const video = $('camera');
 const fxCanvas = $('fx');
 const fx = fxCanvas.getContext('2d');
 const hint = $('hint');
+const details = $('details');
 const message = $('message');
 const startButton = $('start');
 const soundButton = $('sound');
@@ -23,14 +24,12 @@ let lastVideoTime = -1;
 let lastFrameAt = performance.now();
 let colorIndex = 0;
 let hasThrown = false;
-let everSeenHand = false;
 let searchingSince = 0;
-let triedCpu = false;
 let soundOn = true;
 const handColors = new Map();
 
-const CPU_AFTER_MS = 5000;
-const HELP_AFTER_MS = 8000;
+const HELP_AFTER_MS = 6000;
+const DARK = 20; // percent
 
 const nextColor = () => COLORS[colorIndex++ % COLORS.length];
 const splatRadius = (power) => Math.min(innerWidth, innerHeight) * (0.1 + 0.17 * power);
@@ -62,13 +61,7 @@ function trackHands(now) {
   const aspect = video.videoWidth / video.videoHeight;
   const result = detector.update(readHands(video, now), now, aspect);
   hands = result.hands;
-  if (hands.length > 0) {
-    everSeenHand = true;
-    searchingSince = now;
-  } else if (!everSeenHand && !triedCpu && now - searchingSince > CPU_AFTER_MS) {
-    triedCpu = true;
-    switchToCpu().catch((error) => console.error('Could not switch to the CPU.', error));
-  }
+  if (hands.length > 0) searchingSince = now;
   for (const thrown of result.throws) {
     const at = toScreen(thrown.x, thrown.y);
     throwPaint(at.x, at.y, thrown.power, colorOf(thrown.id));
@@ -127,10 +120,19 @@ function setHint(text) {
 function updateHint() {
   if (mode === 'pointer') setHint(hasThrown ? '' : 'Click or tap anywhere to throw paint');
   if (mode !== 'camera') return;
-  if (hands.length === 0) {
-    const stuck = performance.now() - searchingSince > HELP_AFTER_MS;
-    setHint(stuck ? 'No hand found. Show your whole hand and add some light' : 'Hold your palm up to the camera');
-  } else if (hasThrown) setHint('');
+
+  const stuck = hands.length === 0 && performance.now() - searchingSince > HELP_AFTER_MS;
+  details.hidden = !stuck;
+  if (stuck) {
+    const { engine, width, height, brightness } = trackingDetails(video);
+    setHint(
+      brightness < DARK
+        ? 'The picture is dark. Turn on a light and show your whole hand'
+        : 'No hand found. Show your whole hand, an arm’s length away',
+    );
+    details.textContent = `Hand tracking passed its self-test on the ${engine}. Camera ${width} × ${height}, brightness ${brightness}%.`;
+  } else if (hands.length === 0) setHint('Hold your palm up to the camera');
+  else if (hasThrown) setHint('');
   else if (hands.some((hand) => hand.ready)) setHint('Now push your palm at the camera');
   else setHint('Spread your fingers');
 }
@@ -172,8 +174,6 @@ function beginRound(next) {
   hands = [];
   handColors.clear();
   hasThrown = false;
-  everSeenHand = false;
-  triedCpu = false;
   searchingSince = performance.now();
   lastVideoTime = -1;
   message.textContent = '';
@@ -212,6 +212,8 @@ function explain(error) {
       return 'Another app is using the camera. Close it, then start again.';
     case 'SecurityError':
       return 'The camera only works on https or localhost. Run npm start and open the address it prints.';
+    case 'NotSupportedError':
+      return 'Hand tracking does not work in this browser. In Chrome settings, under System, switch graphics acceleration on or off and restart, or try another browser.';
     default:
       return 'Hand tracking could not start. Reload the page, or play with the mouse.';
   }
@@ -221,6 +223,7 @@ function endRound(text = '') {
   stopCamera(video);
   hands = [];
   setHint('');
+  details.hidden = true;
   setMode('intro');
   message.textContent = text;
   paintTitle();

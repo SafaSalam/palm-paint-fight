@@ -2,6 +2,7 @@
 // processed in this tab: no video is sent anywhere.
 import { FilesetResolver, HandLandmarker } from '../vendor/mediapipe/vision_bundle.js';
 import { readHand } from './gesture.js';
+import { FrameReader, ViewPicker, toFrame } from './view.js';
 
 const asset = (name) => new URL(`../vendor/mediapipe/${name}`, import.meta.url).href;
 
@@ -9,7 +10,9 @@ const asset = (name) => new URL(`../vendor/mediapipe/${name}`, import.meta.url).
 const CONFIDENCE = 0.3;
 
 let landmarker;
-let usingGpu = false;
+let engine = '';
+let picker = new ViewPicker();
+const reader = new FrameReader();
 
 function createLandmarker(delegate) {
   const files = {
@@ -26,27 +29,34 @@ function createLandmarker(delegate) {
   });
 }
 
-async function loadLandmarker() {
-  try {
-    const created = await createLandmarker('GPU');
-    usingGpu = true;
-    return created;
-  } catch (error) {
-    console.warn('GPU hand tracking is unavailable, using the CPU.', error);
-    return createLandmarker('CPU');
-  }
-}
-
 /**
- * Some graphics drivers run the tracker but never find a hand, without any
- * error. Swap to the CPU, which is slower but dependable.
+ * Load the tracker and prove it works on a photo of a hand. Some graphics
+ * drivers run it but never find anything, without reporting an error.
  */
-export async function switchToCpu() {
-  if (!usingGpu) return;
-  usingGpu = false;
-  const old = landmarker;
-  landmarker = await createLandmarker('CPU');
-  old.close();
+async function loadLandmarker() {
+  const photo = new Image();
+  photo.src = asset('hand-test.jpg');
+  await photo.decode();
+
+  for (const delegate of ['GPU', 'CPU']) {
+    let candidate;
+    try {
+      candidate = await createLandmarker(delegate);
+      const { width, height } = photo;
+      const { landmarks } = candidate.detectForVideo(reader.read(photo, width, height), performance.now());
+      if (landmarks.some((points) => readHand(points, width / height).open)) {
+        // Show it an empty picture so it forgets the photo.
+        candidate.detectForVideo(new ImageData(width, height), performance.now() + 1);
+        engine = delegate;
+        return candidate;
+      }
+      console.warn(`${delegate} hand tracking failed its self-test.`);
+    } catch (error) {
+      console.warn(`${delegate} hand tracking is unavailable.`, error);
+    }
+    candidate?.close();
+  }
+  throw new DOMException('Hand tracking failed its self-test', 'NotSupportedError');
 }
 
 export async function startCamera(video) {
@@ -61,6 +71,7 @@ export async function startCamera(video) {
     video.srcObject = stream;
     await video.play();
     landmarker ??= await loadLandmarker();
+    picker = new ViewPicker();
   } catch (error) {
     stopCamera(video);
     throw error;
@@ -75,7 +86,22 @@ export function stopCamera(video) {
 
 /** Read the hands in the current video frame. */
 export function readHands(video, now) {
-  const aspect = video.videoWidth / video.videoHeight;
-  const { landmarks } = landmarker.detectForVideo(video, now);
-  return landmarks.map((points) => readHand(points, aspect));
+  const { videoWidth: width, videoHeight: height } = video;
+  const view = picker.current;
+  const { landmarks } = landmarker.detectForVideo(reader.read(video, width, height, view), now);
+  const readings = landmarks.map((points) =>
+    readHand(points.map((point) => toFrame(view, point)), width / height),
+  );
+  picker.update(readings.map((reading) => reading.size));
+  return readings;
+}
+
+/** What the tracker is working with, for when it finds nothing. */
+export function trackingDetails(video) {
+  return {
+    engine,
+    width: video.videoWidth,
+    height: video.videoHeight,
+    brightness: Math.round((reader.brightness / 255) * 100),
+  };
 }

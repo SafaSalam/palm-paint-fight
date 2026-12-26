@@ -115,6 +115,19 @@ button:focus-visible { outline: 3px solid var(--white); box-shadow: 0 0 0 6px va
 }
 #hint:empty { visibility: hidden; }
 
+#details {
+  position: fixed;
+  right: max(1.25rem, env(safe-area-inset-right));
+  bottom: 5rem;
+  max-width: 22rem;
+  margin: 0;
+  padding: 0.6rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--white);
+  font-size: 0.9375rem;
+  pointer-events: none;
+}
+
 #controls {
   position: fixed;
   left: max(1.25rem, env(safe-area-inset-left));
