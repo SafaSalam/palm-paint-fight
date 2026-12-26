@@ -37,11 +37,12 @@ Hand tracking runs in the browser and all its files are in this repo. Your video
 | File | Job |
 | --- | --- |
 | `src/hands.js` | Camera and hand tracking |
+| `src/view.js` | Brightens and zooms frames so hands are easier to find |
 | `src/gesture.js` | Decides when a palm is loaded and when it throws |
 | `src/paint.js` | Splats and drips |
 | `src/sound.js` | Splat sound |
 | `src/main.js` | Connects it all to the page |
 
-Run the gesture tests with `npm test`.
+Run the tests with `npm test`.
 
-`vendor/` holds [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0) and the Bagel Fat One and Onest fonts (SIL OFL 1.1), with their licences.
+`vendor/` holds [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0, including the hand photo used for the self-test) and the Bagel Fat One and Onest fonts (SIL OFL 1.1), with their licences.
