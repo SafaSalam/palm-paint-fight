@@ -14,7 +14,7 @@ export const TUNING = {
   pushWindowMs: 400, // a push has to happen within this time
   pushGrowth: 1.17, // how much bigger the hand must get; lower is easier
   reloadMs: 450, // pause after a throw
-  graceMs: 250, // tolerate lost tracking this long (fast hands blur)
+  graceMs: 400, // tolerate lost tracking this long (fast hands blur)
   maxJump: 0.3, // furthest a hand can move between frames, in frame widths
 };
 
