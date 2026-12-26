@@ -77,7 +77,7 @@ export function brighten(pixels, brightness, boost = 1) {
 }
 
 export class FrameReader {
-  #canvas = document.createElement('canvas');
+  #canvas = new OffscreenCanvas(WIDTH, WIDTH);
   // Reading pixels on the CPU also avoids drivers that hand the tracker blank
   // video frames.
   #ctx = this.#canvas.getContext('2d', { willReadFrequently: true });
