@@ -11,7 +11,7 @@ const FINGERS = [[6, 8], [10, 12], [14, 16], [18, 20]];
 export const TUNING = {
   loadMs: 250, // how long an open palm is held before it can throw
   fullLoadMs: 1200, // how long until the splat reaches its biggest size
-  pushWindowMs: 400, // a push has to happen within this time
+  pushWindowMs: 600, // a push has to happen within this time
   pushGrowth: 1.17, // how much bigger the hand must get; lower is easier
   reloadMs: 450, // pause after a throw
   graceMs: 400, // tolerate lost tracking this long (fast hands blur)
@@ -23,31 +23,26 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 /**
  * Describe one hand.
  * @param landmarks 21 points, x and y from 0 to 1, from the unmirrored camera
- * @param handedness the person's real hand, 'Left' or 'Right'
  * @param aspect frame width / height
  */
-export function readHand(landmarks, handedness, aspect) {
+export function readHand(landmarks, aspect) {
   // Measure everything in frame widths so x and y are comparable.
   const p = landmarks.map(({ x, y }) => ({ x, y: y / aspect }));
   const wrist = p[WRIST];
 
   const straight = FINGERS.filter(
-    ([joint, tip]) => dist(p[tip], wrist) > dist(p[joint], wrist) * 1.12,
+    ([joint, tip]) => dist(p[tip], wrist) > dist(p[joint], wrist) * 1.05,
   ).length;
-
-  // Going wrist -> index -> pinky turns one way for a palm and the other way
-  // for the back of the hand, and the two hands are mirror images.
-  const a = p[INDEX_BASE];
-  const b = p[PINKY_BASE];
-  const turn = (a.x - wrist.x) * (b.y - wrist.y) - (a.y - wrist.y) * (b.x - wrist.x);
-  const facing = handedness === 'Right' ? turn < 0 : turn > 0;
 
   return {
     x: (landmarks[WRIST].x + landmarks[MIDDLE_BASE].x) / 2,
     y: (landmarks[WRIST].y + landmarks[MIDDLE_BASE].y) / 2,
     // Two measures, so tilting the hand does not look like moving it closer.
-    size: Math.max(dist(wrist, p[MIDDLE_BASE]), dist(a, b) * 1.3),
-    open: straight === FINGERS.length && facing,
+    size: Math.max(dist(wrist, p[MIDDLE_BASE]), dist(p[INDEX_BASE], p[PINKY_BASE]) * 1.3),
+    // One finger may be bent or misread. Either side of the hand counts: telling
+    // them apart needs left/right, which is often wrong in poor light.
+    open: straight >= 3,
+    points: landmarks,
   };
 }
 
@@ -75,6 +70,7 @@ export class ThrowDetector {
       x: track.x,
       y: track.y,
       size: track.size,
+      points: track.points,
       open: track.openSince !== null,
       load: this.#load(track, now),
       ready: this.#ready(track, now),
@@ -135,6 +131,7 @@ export class ThrowDetector {
     const t = this.tuning;
     track.x = reading.x;
     track.y = reading.y;
+    track.points = reading.points;
     track.seenAt = now;
     // Light smoothing: enough to hide jitter, not enough to hide a push.
     track.size += (reading.size - track.size) * 0.6;
@@ -147,6 +144,9 @@ export class ThrowDetector {
       track.history = [];
       return null;
     }
+
+    // The tail end of one push must not count as the start of the next.
+    if (now < track.reloadAt) return null;
 
     track.history.push({ at: now, size: track.size });
     track.history = track.history.filter((h) => now - h.at <= t.pushWindowMs);
