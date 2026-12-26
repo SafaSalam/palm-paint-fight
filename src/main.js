@@ -1,5 +1,5 @@
 import { ThrowDetector } from './gesture.js';
-import { readHands, startCamera, stopCamera } from './hands.js';
+import { readHands, startCamera, stopCamera, switchToCpu } from './hands.js';
 import { COLORS, Paint } from './paint.js';
 import { playSplat, unlockSound } from './sound.js';
 
@@ -23,8 +23,14 @@ let lastVideoTime = -1;
 let lastFrameAt = performance.now();
 let colorIndex = 0;
 let hasThrown = false;
+let everSeenHand = false;
+let searchingSince = 0;
+let triedCpu = false;
 let soundOn = true;
 const handColors = new Map();
+
+const CPU_AFTER_MS = 5000;
+const HELP_AFTER_MS = 8000;
 
 const nextColor = () => COLORS[colorIndex++ % COLORS.length];
 const splatRadius = (power) => Math.min(innerWidth, innerHeight) * (0.1 + 0.17 * power);
@@ -56,6 +62,13 @@ function trackHands(now) {
   const aspect = video.videoWidth / video.videoHeight;
   const result = detector.update(readHands(video, now), now, aspect);
   hands = result.hands;
+  if (hands.length > 0) {
+    everSeenHand = true;
+    searchingSince = now;
+  } else if (!everSeenHand && !triedCpu && now - searchingSince > CPU_AFTER_MS) {
+    triedCpu = true;
+    switchToCpu().catch((error) => console.error('Could not switch to the CPU.', error));
+  }
   for (const thrown of result.throws) {
     const at = toScreen(thrown.x, thrown.y);
     throwPaint(at.x, at.y, thrown.power, colorOf(thrown.id));
@@ -64,6 +77,20 @@ function trackHands(now) {
   }
   for (const id of handColors.keys()) {
     if (!hands.some((hand) => hand.id === id)) handColors.delete(id);
+  }
+}
+
+/** Dots on the fingertips, so players can see their hand was found. */
+function drawFingertips(hand) {
+  fx.fillStyle = colorOf(hand.id).base;
+  fx.strokeStyle = '#fff';
+  fx.lineWidth = 3;
+  for (const tip of [4, 8, 12, 16, 20]) {
+    const at = toScreen(hand.points[tip].x, hand.points[tip].y);
+    fx.beginPath();
+    fx.arc(at.x, at.y, Math.max(6, hand.size * at.scale * 0.09), 0, Math.PI * 2);
+    fx.fill();
+    fx.stroke();
   }
 }
 
@@ -100,10 +127,12 @@ function setHint(text) {
 function updateHint() {
   if (mode === 'pointer') setHint(hasThrown ? '' : 'Click or tap anywhere to throw paint');
   if (mode !== 'camera') return;
-  if (hands.length === 0) setHint('Hold your palm up to the camera');
-  else if (hasThrown) setHint('');
+  if (hands.length === 0) {
+    const stuck = performance.now() - searchingSince > HELP_AFTER_MS;
+    setHint(stuck ? 'No hand found. Show your whole hand and add some light' : 'Hold your palm up to the camera');
+  } else if (hasThrown) setHint('');
   else if (hands.some((hand) => hand.ready)) setHint('Now push your palm at the camera');
-  else setHint('Open your hand, palm facing the camera');
+  else setHint('Spread your fingers');
 }
 
 function frame(now) {
@@ -113,7 +142,12 @@ function frame(now) {
 
   if (mode === 'camera') trackHands(performance.now());
   fx.clearRect(0, 0, innerWidth, innerHeight);
-  if (mode === 'camera') for (const hand of hands) drawLoadedHand(hand, now);
+  if (mode === 'camera') {
+    for (const hand of hands) {
+      drawFingertips(hand);
+      drawLoadedHand(hand, now);
+    }
+  }
   paint.frame(performance.now(), seconds, fx);
   updateHint();
 }
@@ -138,6 +172,9 @@ function beginRound(next) {
   hands = [];
   handColors.clear();
   hasThrown = false;
+  everSeenHand = false;
+  triedCpu = false;
+  searchingSince = performance.now();
   lastVideoTime = -1;
   message.textContent = '';
   paint.clear();

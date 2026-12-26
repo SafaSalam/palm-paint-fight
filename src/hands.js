@@ -5,25 +5,48 @@ import { readHand } from './gesture.js';
 
 const asset = (name) => new URL(`../vendor/mediapipe/${name}`, import.meta.url).href;
 
-let landmarker;
+// Lower than the default 0.5, which misses hands in dim or blurry video.
+const CONFIDENCE = 0.3;
 
-async function loadLandmarker() {
+let landmarker;
+let usingGpu = false;
+
+function createLandmarker(delegate) {
   const files = {
     wasmLoaderPath: asset('vision_wasm_internal.js'),
     wasmBinaryPath: asset('vision_wasm_internal.wasm'),
   };
-  const create = (delegate) =>
-    HandLandmarker.createFromOptions(files, {
-      baseOptions: { modelAssetPath: asset('hand_landmarker.task'), delegate },
-      runningMode: 'VIDEO',
-      numHands: 2,
-    });
+  return HandLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: asset('hand_landmarker.task'), delegate },
+    runningMode: 'VIDEO',
+    numHands: 2,
+    minHandDetectionConfidence: CONFIDENCE,
+    minHandPresenceConfidence: CONFIDENCE,
+    minTrackingConfidence: CONFIDENCE,
+  });
+}
+
+async function loadLandmarker() {
   try {
-    return await create('GPU');
+    const created = await createLandmarker('GPU');
+    usingGpu = true;
+    return created;
   } catch (error) {
     console.warn('GPU hand tracking is unavailable, using the CPU.', error);
-    return create('CPU');
+    return createLandmarker('CPU');
   }
+}
+
+/**
+ * Some graphics drivers run the tracker but never find a hand, without any
+ * error. Swap to the CPU, which is slower but dependable.
+ */
+export async function switchToCpu() {
+  if (!usingGpu) return;
+  usingGpu = false;
+  const old = landmarker;
+  landmarker = await createLandmarker('CPU');
+  old.close();
 }
 
 export async function startCamera(video) {
@@ -53,6 +76,6 @@ export function stopCamera(video) {
 /** Read the hands in the current video frame. */
 export function readHands(video, now) {
   const aspect = video.videoWidth / video.videoHeight;
-  const { landmarks, handedness } = landmarker.detectForVideo(video, now);
-  return landmarks.map((points, i) => readHand(points, handedness[i][0].categoryName, aspect));
+  const { landmarks } = landmarker.detectForVideo(video, now);
+  return landmarks.map((points) => readHand(points, aspect));
 }

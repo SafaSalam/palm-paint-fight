@@ -18,7 +18,7 @@ Open http://localhost:8000 and choose **Start camera**.
 
 ## How to throw
 
-1. Hold up an open palm, facing the camera. Paint gathers in your hand.
+1. Hold up an open hand. Dots on your fingertips show it was found, and paint gathers in your palm.
 2. Push your palm at the camera to throw it.
 3. Pull back and go again. Hold longer for a bigger splat.
 
