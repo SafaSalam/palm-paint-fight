@@ -78,8 +78,8 @@ test('two hands are tracked apart, whatever order they arrive in', () => {
   assert.equal(throws[0].x, 0.75);
 });
 
-/** A flat right hand, palm to the camera, fingers up, as the camera sees it. */
-function rightPalm() {
+/** A flat hand, fingers up. */
+function flatHand() {
   const points = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.8 }));
   [0.56, 0.52, 0.48, 0.44].forEach((x, finger) => {
     [0.6, 0.5, 0.45, 0.4].forEach((y, joint) => {
@@ -88,16 +88,22 @@ function rightPalm() {
   });
   return points;
 }
-const mirror = (points) => points.map(({ x, y }) => ({ x: 1 - x, y }));
+function curl(points, tips) {
+  for (const tip of tips) points[tip] = { x: points[tip].x, y: 0.62 };
+  return points;
+}
 
-test('readHand accepts a palm and rejects the back of the hand', () => {
-  assert.equal(readHand(rightPalm(), 'Right', 1).open, true);
-  assert.equal(readHand(mirror(rightPalm()), 'Right', 1).open, false);
-  assert.equal(readHand(mirror(rightPalm()), 'Left', 1).open, true);
+test('readHand accepts either hand, whichever way round', () => {
+  const mirrored = flatHand().map(({ x, y }) => ({ x: 1 - x, y }));
+  assert.equal(readHand(flatHand(), 1).open, true);
+  assert.equal(readHand(mirrored, 1).open, true);
 });
 
-test('readHand rejects curled fingers', () => {
-  const fist = rightPalm();
-  for (const tip of [8, 12, 16, 20]) fist[tip] = { x: fist[tip].x, y: 0.62 };
-  assert.equal(readHand(fist, 'Right', 1).open, false);
+test('readHand allows one bent finger', () => {
+  assert.equal(readHand(curl(flatHand(), [20]), 1).open, true);
+});
+
+test('readHand rejects two fingers up and a fist', () => {
+  assert.equal(readHand(curl(flatHand(), [16, 20]), 1).open, false);
+  assert.equal(readHand(curl(flatHand(), [8, 12, 16, 20]), 1).open, false);
 });
