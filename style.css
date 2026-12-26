@@ -1,0 +1,125 @@
+@font-face {
+  font-family: 'Bagel Fat One';
+  src: url('vendor/fonts/bagel-fat-one.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Onest';
+  src: url('vendor/fonts/onest.woff2') format('woff2');
+  font-weight: 100 900;
+}
+
+:root {
+  --wall: #e9edf2;
+  --white: #fff;
+  --ink: #1b2350;
+  --blue: #1f55e0;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--wall);
+  color: var(--ink);
+  font: 500 1.0625rem/1.5 'Onest', system-ui, sans-serif;
+}
+
+#camera, #paint, #fx {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#camera { object-fit: cover; transform: scaleX(-1); visibility: hidden; }
+[data-mode='camera'] #camera { visibility: visible; }
+#fx { touch-action: none; cursor: crosshair; }
+
+/* Clicks between the title and the buttons fall through to the paint. */
+#intro {
+  position: relative;
+  height: 100%;
+  padding: clamp(1.25rem, 4vw, 3.5rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.5rem;
+  overflow-y: auto;
+  pointer-events: none;
+}
+h1 {
+  margin: 0;
+  font: 400 min(23vw, 18dvh) / 0.98 'Bagel Fat One', system-ui, sans-serif;
+  color: var(--white);
+}
+h1 span { display: block; width: fit-content; }
+h1 span:nth-child(2) { margin-left: 0.7em; }
+h1 span:nth-child(3) { margin-left: 1.9em; }
+
+#card {
+  max-width: 28rem;
+  padding: 1.25rem 1.5rem 1.5rem;
+  border-radius: 1.25rem;
+  background: var(--wall);
+  pointer-events: auto;
+}
+#card p { margin: 0 0 1rem; }
+#card .note { margin: 0.75rem 0 0; font-size: 0.9375rem; }
+#message { font-weight: 700; }
+#message:empty { display: none; }
+
+/* Wide screens: the title takes the wall, the card sits beside it. */
+@media (min-width: 56rem) and (min-aspect-ratio: 13/10) {
+  h1 { font-size: min(18vw, 28dvh); }
+  h1 span:nth-child(2) { margin-left: 0.3em; }
+  h1 span:nth-child(3) { margin-left: 0.8em; }
+  #card { position: absolute; right: clamp(1.25rem, 4vw, 3.5rem); bottom: clamp(1.25rem, 4vw, 3.5rem); width: 24rem; }
+}
+
+.actions, #controls { display: flex; flex-wrap: wrap; gap: 0.625rem; }
+
+button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1.125rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+button:hover { background: #dbe4ff; }
+button:focus-visible { outline: 3px solid var(--white); box-shadow: 0 0 0 6px var(--ink); }
+#start { background: var(--blue); color: var(--white); }
+#start:hover { background: #1743b8; }
+#start:disabled { background: var(--ink); cursor: progress; }
+
+#hint {
+  position: fixed;
+  top: max(1.25rem, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 0.4rem 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--ink);
+  color: var(--white);
+  font-size: clamp(1.125rem, 2.4vw, 1.5rem);
+  font-weight: 650;
+  text-align: center;
+  pointer-events: none;
+}
+#hint:empty { visibility: hidden; }
+
+#controls {
+  position: fixed;
+  left: max(1.25rem, env(safe-area-inset-left));
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+
+:is([data-mode='intro'], [data-mode='loading']) :is(#hint, #controls),
+:is([data-mode='camera'], [data-mode='pointer']) #intro { display: none; }
