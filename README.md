@@ -4,6 +4,10 @@ Throw paint at your screen by pushing your palm toward the webcam.
 
 ## Play
 
+Play it at https://safasalam.github.io/palm-paint-fight/ with a webcam.
+
+## Run it yourself
+
 You need [Node.js](https://nodejs.org) 20 or newer and a webcam. There is nothing to install.
 
 ```bash
@@ -11,6 +15,8 @@ npm start
 ```
 
 Open http://localhost:8000 and choose **Start camera**.
+
+## How to throw
 
 1. Hold up an open palm, facing the camera. Paint gathers in your hand.
 2. Push your palm at the camera to throw it.
