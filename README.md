@@ -1,6 +1,6 @@
 # Palm Paint Fight
 
-Throw paint at your screen by pushing your palm toward the webcam.
+Throw paint at your screen by showing your palm to the webcam.
 
 ## Play
 
@@ -18,9 +18,9 @@ Open http://localhost:8000 and choose **Start camera**.
 
 ## How to throw
 
-1. Hold up an open hand. Dots on your fingertips show it was found, and paint gathers in your palm.
-2. Push your palm at the camera to throw it.
-3. Pull back and go again. Hold longer for a bigger splat.
+1. Show an open palm to the camera. Dots on your fingertips show your hand was found, and the paint flies.
+2. Close your hand, then open it to throw again. Pushing an open hand at the camera works too.
+3. Wait longer between throws for a bigger splat.
 
 It follows two hands, so use both or bring a friend. No camera? Choose **Play with the mouse**.
 
@@ -28,7 +28,7 @@ Hand tracking runs in the browser and all its files are in this repo. Your video
 
 ## Change how it feels
 
-- `TUNING` in `src/gesture.js`: lower `pushGrowth` if throws are hard to trigger, raise it if they happen by accident.
+- `TUNING` in `src/gesture.js`: raise `closedMs` if it throws by accident, and lower `pushGrowth` to make pushing easier.
 - `COLORS` in `src/paint.js`: the paint colours.
 - `splatRadius` in `src/main.js`: the splat size.
 
@@ -38,7 +38,7 @@ Hand tracking runs in the browser and all its files are in this repo. Your video
 | --- | --- |
 | `src/hands.js` | Camera and hand tracking |
 | `src/view.js` | Brightens and zooms frames so hands are easier to find |
-| `src/gesture.js` | Decides when a palm is loaded and when it throws |
+| `src/gesture.js` | Decides when a hand throws |
 | `src/paint.js` | Splats and drips |
 | `src/sound.js` | Splat sound |
 | `src/main.js` | Connects it all to the page |
