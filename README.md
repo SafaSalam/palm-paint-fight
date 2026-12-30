@@ -7,6 +7,10 @@
 
 Throw paint at your screen by showing your palm to the webcam.
 
+| Start screen | After a few throws |
+| --- | --- |
+| ![Start screen](docs/screenshots/title.jpg) | ![After a few throws](docs/screenshots/splats.jpg) |
+
 ## Play
 
 Play it at https://safasalam.github.io/palm-paint-fight/ with a webcam.
