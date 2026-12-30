@@ -1,5 +1,10 @@
 # Palm Paint Fight
 
+[![Play](https://img.shields.io/badge/Play-2EA44F)](https://safasalam.github.io/palm-paint-fight/)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
+![MediaPipe](https://img.shields.io/badge/MediaPipe-0097A7?logo=mediapipe&logoColor=white)
+![HTML Canvas](https://img.shields.io/badge/HTML%20Canvas-E34F26?logo=html5&logoColor=white)
+
 Throw paint at your screen by showing your palm to the webcam.
 
 ## Play
